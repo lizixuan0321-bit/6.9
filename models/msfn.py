@@ -22,6 +22,18 @@ class LayerNorm(nn.Module):  # layernorm, but done in the channel dimension #1
         return (x - mean) / (var + self.eps).sqrt() * self.g + self.b
 
 
+class DSConv(nn.Module):
+    """Depthwise separable conv: 3x3 depthwise (per-channel) + 1x1 pointwise."""
+
+    def __init__(self, in_ch, out_ch):
+        super().__init__()
+        self.depthwise = nn.Conv2d(in_ch, in_ch, 3, 1, 1, groups=in_ch, bias=False)
+        self.pointwise = nn.Conv2d(in_ch, out_ch, 1, 1, 0, bias=False)
+
+    def forward(self, x):
+        return self.pointwise(self.depthwise(x))
+
+
 class MSFN(nn.Module):
 
     def __init__(self, in_dim, num_token, use_sum_pooling=False):
@@ -32,13 +44,13 @@ class MSFN(nn.Module):
 
         self.selected_func = nn.Sequential(
             LayerNorm(self.in_dim),
-            nn.Conv2d(self.in_dim, self.num_token, 3, 1, 1, bias=False),
+            DSConv(self.in_dim, self.num_token),
             nn.GELU(),
-            nn.Conv2d(self.num_token, self.num_token, 3, 1, 1, bias=False),
+            DSConv(self.num_token, self.num_token),
             nn.GELU(),
-            nn.Conv2d(self.num_token, self.num_token, 3, 1, 1, bias=False),
+            DSConv(self.num_token, self.num_token),
             nn.GELU(),
-            nn.Conv2d(self.num_token, self.num_token, 3, 1, 1, bias=False),
+            DSConv(self.num_token, self.num_token),
             Rearrange('b n h w -> b n (h w)'),
             nn.Sigmoid()
         )
